@@ -414,7 +414,7 @@
     prev.addEventListener('click', function () { go(idx - 1); });
     next.addEventListener('click', function () { go(idx === steps.length - 1 ? 0 : idx + 1); });
     rep.addEventListener('click', function () { var i = idx; (steps[i].add || []).forEach(function (id) { B.remove(id); }); go(i); });
-    if (spec.zoomable) panZoom({ wrap: wrap, head: head, stage: stage, tools: zoom, B: B, VB: VB, refit: function () { if (idx >= 0) go(idx, false, true); } });
+    if (spec.zoomable !== false) panZoom({ wrap: wrap, head: head, stage: stage, tools: zoom, B: B, VB: VB, refit: function () { if (idx >= 0) go(idx, false, true); } });
     container.appendChild(wrap);
     // start when it scrolls into view (so the first animation is seen)
     var started = false;
@@ -424,7 +424,7 @@
     return { board: B, go: go };
   };
 
-  /* ---------- full screen + pan & zoom for a build guide (spec.zoomable) ----------
+  /* ---------- full screen + pan & zoom for every build guide (spec.zoomable: false turns it off) ----------
    * Mouse: drag to move, scroll (Ctrl+scroll or pinch on the page) to zoom, double-click to zoom in.
    * Touch (full screen): one finger moves, two fingers pinch. Buttons: − + Fit, and Full screen in the header. */
   function panZoom(o) {

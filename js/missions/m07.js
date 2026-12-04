@@ -405,7 +405,7 @@
   steps.push({ id: 'build-ir', title: 'Build: the IR receiver', stage: '05 Create', time: '25 min', render: function (b, ctx) {
     UI.html(b, '<p class="lead">The receiver module has three pins, labelled <b>G</b>, <b>R</b> and <b>Y</b> beside the header. Think of them as wire colours: <b>G</b> = ground (−, black wire), <b>R</b> = power (+, red wire) and <b>Y</b> = signal (yellow wire). Connect it with three female-to-male wires.</p>');
     UI.callout(b, 'safety', 'Safety', '<p>Unplug the USB cable while you wire. Double-check + and − before plugging back in: a receiver wired backwards gets hot and can be ruined.</p>');
-    B.guide(b, { title: 'IR receiver', vb: VB7, parts: ALL, base: [], zoomable: true, steps: [
+    B.guide(b, { title: 'IR receiver', vb: VB7, parts: ALL, base: [], steps: [
       { title: 'Power the rails', add: ['p5v', 'pgnd', 'pbr1', 'pbr2'], html: '<p>The same power setup as Mission 01: red <b>5V → left + rail</b>, black <b>GND → left − rail</b>, and red and black bridges to the right-hand rails at the bottom.</p>' },
       { title: 'Place the receiver', add: ['ir'], html: '<p>Push three <b>female-to-male</b> wires onto the receiver’s pins (socket end on the module). Hold it with the letters <b>G R Y</b> the right way up: G is the top pin. The silver box marked <b>1838</b> is the sensor, so point it where it can “see” the remote.</p>' },
       { title: 'G and R: power', add: ['ir_g', 'ir_v'], html: '<p>Wire <b>G</b> (top pin) to the right <b>− rail</b> with a black wire, and <b>R</b> (middle pin) to the right <b>+ rail</b> with a red wire. The receiver needs only about 1 mA.</p>' },
