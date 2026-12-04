@@ -128,6 +128,51 @@
   }
   function statusTag(s) { return s.status === 'graded' ? '<span class="tag go">Graded</span>' : s.status === 'revise' ? '<span class="tag sig">Revising</span>' : '<span class="tag c">' + (s.version > 1 ? 'Resubmitted' : 'To grade') + '</span>'; }
 
+  /* ---------- videos: fetched through the backend in 8 MB pieces and played right here. (Google's embedded Drive player
+   * needs third-party cookies, which browsers block on this site, so it showed "We can't access this content".) ---------- */
+  var VIDS = {}, VIDORDER = [], PIECE = 8 * 1024 * 1024;
+  function mb(n) { return n >= 1048576 ? (n / 1048576).toFixed(n >= 10485760 ? 0 : 1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  function videoBox(c, f) {
+    var st = { stop: false }, v = null;
+    MODALV.push({ dispose: function () { st.stop = true; if (v) { v.pause(); v.removeAttribute('src'); v.load(); } } });
+    function show(url) {
+      c.innerHTML = '';
+      v = el('video', 'g-video'); v.controls = true; v.playsInline = true; v.preload = 'metadata'; v.src = url;
+      v.addEventListener('error', function () { if (!st.stop) c.appendChild(el('p', 'small err', 'This browser can’t play this video’s format. Download it below, or use Open in Drive ↗.')); });
+      c.appendChild(v);
+      var p = el('p', 'small muted'), dl = el('a', '', 'Download the video'); dl.href = url; dl.download = f.name || 'video'; p.appendChild(dl); c.appendChild(p);
+    }
+    if (VIDS[f.id]) { show(VIDS[f.id]); return; }
+    var bar = el('div', 'g-load', '<div class="g-load-t small">Loading the video…</div><div class="g-load-bar"><i></i></div>'); c.appendChild(bar);
+    var fill = bar.querySelector('i'), txt = bar.querySelector('.g-load-t');
+    function bytes(b64) { var bin = atob(b64 || ''), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+    function piece(off, tries) {
+      return A.get('filechunk', { key: KEY, id: f.id, offset: off, len: PIECE }, 90000)
+        .then(function (d) { if (!d || !d.ok) { var e = new Error((d && d.error) || 'no reply'); e.final = d && /unknown action|not a submitted/.test(d.error); throw e; } return d; })
+        .catch(function (e) { if (tries > 0 && !st.stop && !e.final) return piece(off, tries - 1); throw e; });
+    }
+    piece(0, 2).then(function (d0) {
+      var size = d0.size, first = bytes(d0.data), got = first.length, offs = [], res = [], k = 0;
+      for (var o = first.length; o < size; o += PIECE) offs.push(o);
+      function prog() { var pc = size ? Math.round(100 * got / size) : 100; fill.style.width = pc + '%'; txt.textContent = 'Loading the video… ' + pc + '% of ' + mb(size); }
+      prog();
+      function worker() { if (st.stop || k >= offs.length) return Promise.resolve(); var j = k++; return piece(offs[j], 2).then(function (d) { res[j] = bytes(d.data); got += res[j].length; prog(); return worker(); }); }
+      return Promise.all([worker(), worker(), worker()]).then(function () {
+        if (st.stop) return;
+        var mime = d0.mime || f.mime || 'video/mp4', probe = document.createElement('video');
+        if (!probe.canPlayType(mime)) mime = 'video/mp4'; // e.g. an iPhone .mov holding H.264 plays fine labelled as mp4
+        var url = URL.createObjectURL(new Blob([first].concat(res), { type: mime }));
+        VIDS[f.id] = url; VIDORDER.push(f.id);
+        while (VIDORDER.length > 4) { var old = VIDORDER.shift(); URL.revokeObjectURL(VIDS[old]); delete VIDS[old]; }
+        show(url);
+      });
+    }).catch(function (e) {
+      if (st.stop) return;
+      c.innerHTML = '';
+      c.appendChild(el('p', 'small err', /unknown action/.test(e.message) ? 'The backend needs its latest update before videos can play here. Use Open in Drive ↗ for now.' : 'Couldn’t load the video (' + esc(e.message) + '). Use Open in Drive ↗ above.'));
+    });
+  }
+
   /* ---------- modal helper ---------- */
   var MODALV = []; // 3D views open in a modal (closed with it)
   function modal(title, cls) {
@@ -200,7 +245,7 @@
       s.files.forEach(function (f) {
         var box = el('div', 'g-file'); box.innerHTML = '<div class="label"><span>' + esc(slots[f.slot] || f.kind) + ' · ' + esc(f.name) + '</span><a href="https://drive.google.com/file/d/' + encodeURIComponent(f.id) + '/view" target="_blank" rel="noopener">Open in Drive ↗</a></div>';
         var c = el('div', 'muted small', 'Loading…'); box.appendChild(c); media.appendChild(box);
-        if (f.kind === 'video' || /^video\//.test(f.mime)) { c.innerHTML = ''; var fr = el('iframe'); fr.src = 'https://drive.google.com/file/d/' + encodeURIComponent(f.id) + '/preview'; fr.allow = 'autoplay'; fr.setAttribute('allowfullscreen', ''); c.appendChild(fr); c.appendChild(el('p', 'small muted', 'Videos play from your Google Drive (sign in with your school account). A new video can take a minute to process.')); return; }
+        if (f.kind === 'video' || /^video\//.test(f.mime)) { c.innerHTML = ''; videoBox(c, f); return; }
         get('file', { id: f.id }).then(function (d) {
           c.innerHTML = '';
           if (d && d.data) { var img = el('img'); img.src = d.data; img.alt = f.name; c.appendChild(img); }

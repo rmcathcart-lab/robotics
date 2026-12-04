@@ -56,6 +56,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await T.reload(); await sleep(1500); await T.click('.dash-tabs >> text=Submissions'); await sleep(600);
   console.log('subs rows:', await T.locator('.tbl tbody tr').count());
   await T.locator('.tbl tbody tr').first().click(); await sleep(2500);
+  for (let i = 0; i < 60 && !(await T.locator('.g-video').count()); i++) { await sleep(500); if (i % 6 === 0) console.log('  video:', await T.locator('.g-load-t, .g-file .err').first().innerText().catch(() => '…')); }
+  const vid = await T.locator('.g-video').evaluate(v => new Promise(r => { const done = () => r({ dur: v.duration, w: v.videoWidth, err: v.error && v.error.code }); if (v.readyState >= 1) done(); else { v.onloadedmetadata = done; v.onerror = done; setTimeout(done, 5000); } })).catch(e => 'no video: ' + e.message);
+  console.log('grader video:', JSON.stringify(vid));
   await T.screenshot({ path: 'tests/out/t-grade.png' });
   const rows = T.locator('.crit-g .row');
   for (let i = 0; i < await rows.count(); i++) await rows.nth(i).locator('.lvls button').nth(3).click();

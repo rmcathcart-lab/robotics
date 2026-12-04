@@ -97,6 +97,7 @@ function doGet(e) {
     if (a === 'live') return json_({ ok: true, live: live_(p['class']), now: Date.now() }, cb);
     if (a === 'sub') return json_(subDetail_(p.id), cb);
     if (a === 'file') return json_(fileData_(p.id), cb);
+    if (a === 'filechunk') return json_(fileChunk_(p.id, p.offset, p.len), cb);
     if (a === 'resetpin') return json_(resetPin_(p['class'], p.name), cb);
     if (a === 'removestudent') return json_(removeStudent_(p['class'], p.name), cb);
     if (a === 'rename') return json_(rename_(p['class'], p.name, p.to), cb);
@@ -321,9 +322,9 @@ function subDetail_(id) {
     checks: parse_(r[8], {}), thumbs: parse_(r[9], []), status: String(r[10] || 'submitted'), levels: parse_(r[11], {}), comment: String(r[12] || ''), gradedAt: ms_(r[13]), history: parse_(r[14], []),
     answers: state.answers || {}, done: Object.keys(state.done || {}) } };
 }
+function submittedFile_(id) { var known = false; id = String(id || ''); if (!/^[\w-]{6,}$/.test(id)) return false; subRows_().forEach(function (s) { if (String(s.v[6]).indexOf(id) >= 0) known = true; }); return known; }
 function fileData_(id) {
-  var known = false; subRows_().forEach(function (s) { if (String(s.v[6]).indexOf(String(id)) >= 0) known = true; });
-  if (!known) return { ok: false, error: 'not a submitted file' };
+  if (!submittedFile_(id)) return { ok: false, error: 'not a submitted file' };
   var f = DriveApp.getFileById(id), mime = f.getMimeType(), size = f.getSize();
   var out = { ok: true, id: id, name: f.getName(), mime: mime, size: size, url: f.getUrl(), preview: 'https://drive.google.com/file/d/' + id + '/preview' };
   var model = /\.(stl|f3d|step|stp|obj|3mf)$/i.test(f.getName());
@@ -332,6 +333,23 @@ function fileData_(id) {
   else if (model) out.model = true;
   else if ((/^text\//.test(mime) || /\.(ino|txt|cpp|h|c)$/i.test(f.getName()) || mime === 'application/octet-stream') && size < 300000) out.text = f.getBlob().getDataAsString();
   return out;
+}
+/* a piece of a submitted file (videos), so the ledger can play it itself. Google's embedded Drive player needs
+ * third-party cookies, which browsers block on this site. ≤ 8 MiB a piece. */
+function fileChunk_(id, offset, len) {
+  if (!submittedFile_(id)) return { ok: false, error: 'not a submitted file' };
+  var MAX = 8 * 1024 * 1024, off = Math.max(0, Math.floor(Number(offset) || 0)), n = Math.max(1, Math.min(MAX, Math.floor(Number(len) || MAX)));
+  var f = DriveApp.getFileById(id), size = f.getSize(), mime = f.getMimeType();
+  if (off >= size) return { ok: true, size: size, mime: mime, offset: off, data: '' };
+  var end = Math.min(size, off + n) - 1;
+  var r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?alt=media&supportsAllDrives=true', {
+    muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), Range: 'bytes=' + off + '-' + end }
+  });
+  var code = r.getResponseCode();
+  if (code !== 206 && code !== 200) return { ok: false, error: 'Google Drive error ' + code };
+  var bytes = r.getContent();
+  if (code === 200 && (off > 0 || bytes.length > end - off + 1)) bytes = bytes.slice(off, end + 1); // Drive sent the whole file
+  return { ok: true, size: size, mime: mime, offset: off, data: Utilities.base64Encode(bytes) };
 }
 function grade_(b) {
   var lock = LockService.getScriptLock(); lock.waitLock(20000);

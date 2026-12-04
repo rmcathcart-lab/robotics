@@ -64,6 +64,12 @@ const g = {
         const fid = id(); drive.files.set(fid, { name: up.meta.name, mime: up.meta.mimeType, bytes: Buffer.concat(up.chunks) });
         return resp(200, JSON.stringify({ id: fid, name: up.meta.name }));
       }
+      const media = /\/drive\/v3\/files\/([^?]+)\?alt=media/.exec(url);
+      if (media) {
+        const f = drive.files.get(decodeURIComponent(media[1])); if (!f) return resp(404, 'no file');
+        const m = /bytes=(\d+)-(\d+)/.exec(hdr.Range || ''); const part = m ? f.bytes.subarray(+m[1], +m[2] + 1) : f.bytes;
+        return Object.assign(resp(m ? 206 : 200, ''), { getContent: () => bytesOf(part) });
+      }
       return resp(200, '{}');
     }
   }
