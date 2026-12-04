@@ -41,10 +41,10 @@
     pbr2: { type: 'wire', from: 'L-28', to: 'R-28', color: 'black', via: [[432, 540], [648, 540]], name: 'Black bridge: − rail to − rail' }
   };
   var IR = {
-    ir: { type: 'ir', at: [800, 452], name: 'IR receiver module' },
-    ir_s: { type: 'wire', from: 'D2', to: 'ir.S', color: 'yellow', via: [[420, 372], [640, 420], [740, 462]], name: 'Yellow: pin 2 → S' },
-    ir_v: { type: 'wire', from: 'R+25', to: 'ir.V', color: 'red', via: [[730, 470]], name: 'Red: + rail → +' },
-    ir_g: { type: 'wire', from: 'R-27', to: 'ir.G', color: 'black', via: [[700, 500], [760, 500]], name: 'Black: − rail → −' }
+    ir: { type: 'ir', at: [800, 424], name: 'IR receiver module (pins G, R, Y)' },
+    ir_g: { type: 'wire', from: 'R-23', to: 'ir.G', color: 'black', via: [[736, 422], [764, 466]], name: 'Black: − rail → G' },
+    ir_v: { type: 'wire', from: 'R+25', to: 'ir.R', color: 'red', via: [[724, 456], [756, 482]], name: 'Red: + rail → R' },
+    ir_s: { type: 'wire', from: 'D2', to: 'ir.Y', color: 'yellow', via: [[420, 372], [640, 474], [720, 480], [756, 498]], name: 'Yellow: pin 2 → Y' }
   };
   var MOTOR = {
     psu: { type: 'psu', name: 'Power supply module (both jumpers on 5V)' },
@@ -59,14 +59,14 @@
   var ALL = merge(POWER, IR, MOTOR);
   var IDS_IR = Object.keys(merge(POWER, IR));
   var IDS_MOTOR = IDS_IR.filter(function (k) { return k !== 'p5v'; }).concat(Object.keys(MOTOR));
-  var SIM_VIEW_IR = [296, 30, 580, 530], SIM_VIEW = [296, -16, 580, 590];
+  var SIM_VIEW_IR = [296, 30, 626, 530], SIM_VIEW = [296, -16, 626, 590];
 
   /* ================= code ================= */
   var IRCODES = [
     '// Show the command code of every remote button you press',
     '#include <IRremote.hpp>      // "IRremote" library by shirriff, z3t0, ArminJo (version 4)',
     '',
-    'const int IR_PIN = 2;        // the receiver\'s S (signal) pin',
+    'const int IR_PIN = 2;        // the receiver\'s Y (signal) pin',
     '',
     'void setup() {',
     '  Serial.begin(9600);',
@@ -321,14 +321,14 @@
           T(g, 570, 330, 'the camera: flashes!', { 'text-anchor': 'middle', fill: CY, 'font-family': SANS, 'font-size': 14 });
           (function blink(k) { var on = k % 4 < 2 && k % 2 === 0; rm.press('▲', k % 8 < 4, true); gl.setAttribute('opacity', on ? 0.95 : 0); dot.setAttribute('fill', on ? '#f0e6ff' : '#3b2a4f'); st.later(function () { blink(k + 1); }, 120); })(0);
         } },
-        { cap: '<b>Each flash is really a fast flicker — 38 000 times a second (38 kHz).</b> Sunlight and lamps give off infrared too, but they don’t flicker at 38 kHz. The receiver module contains a filter that ignores everything else, so only remote signals get through. It turns each burst into a clean LOW on its S pin.', draw: function (svg, S2, st) {
+        { cap: '<b>Each flash is really a fast flicker — 38 000 times a second (38 kHz).</b> Sunlight and lamps give off infrared too, but they don’t flicker at 38 kHz. The receiver module contains a filter that ignores everything else, so only remote signals get through. It turns each burst into a clean LOW on its signal pin (Y).', draw: function (svg, S2, st) {
           clear(st.layer); var g = st.layer;
           T(g, 60, 60, 'LIGHT FROM THE REMOTE (ZOOMED IN)', { fill: MUT, 'font-size': 11, 'letter-spacing': '2' });
           var pts = [], y0 = 140, y1 = 90;
           for (var x = 60; x < 760; x += 2) { var inBurst = (x > 140 && x < 330) || (x > 470 && x < 560), on = inBurst && Math.floor(x / 6) % 2 === 0; pts.push(x + ',' + (on ? y1 : y0)); }
           S('polyline', { points: pts.join(' '), fill: 'none', stroke: '#c084fc', 'stroke-width': 2 }, g);
           T(g, 235, 166, 'one burst = hundreds of 38 kHz flickers', { 'text-anchor': 'middle', fill: '#c084fc', 'font-size': 11 });
-          T(g, 60, 214, 'RECEIVER’S S PIN', { fill: MUT, 'font-size': 11, 'letter-spacing': '2' });
+          T(g, 60, 214, 'RECEIVER’S SIGNAL PIN (Y)', { fill: MUT, 'font-size': 11, 'letter-spacing': '2' });
           S('polyline', { points: '60,240 140,240 140,290 330,290 330,240 470,240 470,290 560,290 560,240 760,240', fill: 'none', stroke: CY, 'stroke-width': 3 }, g);
           T(g, 770, 244, 'HIGH', { fill: MUT, 'font-size': 10 }); T(g, 770, 294, 'LOW', { fill: MUT, 'font-size': 10 });
           T(g, 235, 316, 'burst → LOW', { 'text-anchor': 'middle', fill: CY, 'font-size': 11 });
@@ -403,14 +403,14 @@
 
   /* ---------- 03 build: IR receiver + read codes ---------- */
   steps.push({ id: 'build-ir', title: 'Build: the IR receiver', stage: '05 Create', time: '25 min', render: function (b, ctx) {
-    UI.html(b, '<p class="lead">The receiver module has three pins: <b>S</b> (signal), <b>+</b> and <b>−</b>. Some modules label them <b>Y</b> (signal), <b>R</b> (+) and <b>G</b> (ground) instead. Connect it with three female-to-male wires.</p>');
+    UI.html(b, '<p class="lead">The receiver module has three pins, labelled <b>G</b>, <b>R</b> and <b>Y</b> beside the header. Think of them as wire colours: <b>G</b> = ground (−, black wire), <b>R</b> = power (+, red wire) and <b>Y</b> = signal (yellow wire). Connect it with three female-to-male wires.</p>');
     UI.callout(b, 'safety', 'Safety', '<p>Unplug the USB cable while you wire. Double-check + and − before plugging back in: a receiver wired backwards gets hot and can be ruined.</p>');
-    B.guide(b, { title: 'IR receiver', vb: VB7, parts: ALL, base: [], steps: [
+    B.guide(b, { title: 'IR receiver', vb: VB7, parts: ALL, base: [], zoomable: true, steps: [
       { title: 'Power the rails', add: ['p5v', 'pgnd', 'pbr1', 'pbr2'], html: '<p>The same power setup as Mission 01: red <b>5V → left + rail</b>, black <b>GND → left − rail</b>, and red and black bridges to the right-hand rails at the bottom.</p>' },
-      { title: 'Place the receiver', add: ['ir'], html: '<p>Push three <b>female-to-male</b> wires onto the receiver’s pins (socket end on the module). Stand it where it can “see” the remote: the dark dome is the sensor.</p>' },
-      { title: '+ and −', add: ['ir_v', 'ir_g'], html: '<p>Wire <b>+</b> to the right <b>+ rail</b> and <b>−</b> to the right <b>− rail</b>. The receiver needs only about 1 mA.</p>' },
-      { title: 'Signal → pin 2', add: ['ir_s'], html: '<p>Wire <b>S</b> to <b>pin 2</b>. When a burst arrives, S goes LOW, and the IRremote library times every burst and gap to rebuild the 32 bits.</p>' },
-      { title: 'Check your build', view: 'all', html: '<p>S → pin 2, + → + rail, − → − rail. Plug in the USB: the receiver’s little red LED should blink when you press a remote button near it.</p>' }
+      { title: 'Place the receiver', add: ['ir'], html: '<p>Push three <b>female-to-male</b> wires onto the receiver’s pins (socket end on the module). Hold it with the letters <b>G R Y</b> the right way up: G is the top pin. The silver box marked <b>1838</b> is the sensor, so point it where it can “see” the remote.</p>' },
+      { title: 'G and R: power', add: ['ir_g', 'ir_v'], html: '<p>Wire <b>G</b> (top pin) to the right <b>− rail</b> with a black wire, and <b>R</b> (middle pin) to the right <b>+ rail</b> with a red wire. The receiver needs only about 1 mA.</p>' },
+      { title: 'Y: signal → pin 2', add: ['ir_s'], view: [290, 205, 630, 375], html: '<p>Wire <b>Y</b> (bottom pin) to <b>pin 2</b> with a yellow wire. When a burst arrives, Y goes LOW, and the IRremote library times every burst and gap to rebuild the 32 bits.</p>' },
+      { title: 'Check your build', view: 'all', html: '<p>G → − rail, R → + rail, Y → pin 2. Plug in the USB: the receiver’s little LED (marked <b>L</b>) should blink when you press a remote button near it.</p>' }
     ] });
     UI.html(b, '<h2>Install the IRremote library</h2><p>Decoding those 32 bits by hand would be a lot of work, so you’ll use a library. In the Arduino IDE: <b>Sketch → Include Library → Manage Libraries…</b>, search <b>IRremote</b>, and install the one <b>by shirriff, z3t0, ArminJo</b> (version 4.x). In the Cloud Editor, open <b>Libraries</b>, search <b>IRremote</b> and add it.</p>');
     UI.callout(b, 'plain', 'Old tutorials, new library', '<p>Many tutorials online (including ELEGOO’s) were written for IRremote version 2, with lines like <code>IRrecv irrecv(11);</code> and long codes like <code>0xFF629D</code>. Version 4 works differently: it gives you a short <b>command</b> number for each button, like <code>0x46</code>. Use the code on this page.</p>');
@@ -438,7 +438,7 @@
       } });
     UI.html(b, '<h2>Upload it and fill in your code table</h2><p>Upload the sketch, open the <b>Serial Monitor</b> (magnifying glass, top right; set it to <b>9600 baud</b>), and press every button. Write down the codes you’ll use. Hold a button down and notice it repeats — the remote keeps sending while you hold it.</p>');
     UI.note(b, ctx, { id: 'n-codes', label: 'Your remote’s codes: write the command for ▶▶|, |◀◀, ▲, ▼, ▶|| and 0 to 7.', placeholder: '▶▶| = 0x43, |◀◀ = …', rows: 4 });
-    UI.html(b, '<div class="tests"><div class="trow"><div><b>Nothing prints at all</b><br><span class="small muted">Is the Serial Monitor at 9600 baud? Does the receiver’s LED blink when you press? If not, check + and − and try the phone-camera test on the remote.</span></div></div><div class="trow"><div><b>“IrReceiver was not declared”</b><br><span class="small muted">The library isn’t installed, or you installed an old version. Install IRremote 4.x by shirriff, z3t0, ArminJo.</span></div></div><div class="trow"><div><b>Only the first press prints</b><br><span class="small muted">IrReceiver.resume() is missing.</span></div></div></div>');
+    UI.html(b, '<div class="tests"><div class="trow"><div><b>Nothing prints at all</b><br><span class="small muted">Is the Serial Monitor at 9600 baud? Does the receiver’s LED blink when you press? If not, check G and R (G → − rail, R → + rail) and try the phone-camera test on the remote.</span></div></div><div class="trow"><div><b>“IrReceiver was not declared”</b><br><span class="small muted">The library isn’t installed, or you installed an old version. Install IRremote 4.x by shirriff, z3t0, ArminJo.</span></div></div><div class="trow"><div><b>Only the first press prints</b><br><span class="small muted">IrReceiver.resume() is missing.</span></div></div></div>');
   } });
 
   /* ---------- 04 stepper motors ---------- */

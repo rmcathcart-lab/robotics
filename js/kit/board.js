@@ -304,11 +304,12 @@
       fx.innerHTML = '';
       CUR = specs; (holes || []).forEach(function (h, i) { var p = holeXY(h); var c = s('circle', { cx: p[0], cy: p[1], r: 9, 'class': 'ring' }, fx); c.style.animationDelay = (i * 0.15) + 's'; });
     };
+    var animId = 0;
     api.setView = function (box, animate) {
-      var from = svg.getAttribute('viewBox').split(' ').map(Number), to = box.slice();
+      var from = svg.getAttribute('viewBox').split(' ').map(Number), to = box.slice(), my = ++animId;
       if (!animate || root.matchMedia('(prefers-reduced-motion: reduce)').matches) { svg.setAttribute('viewBox', to.join(' ')); return; }
       var t0 = performance.now(), dur = 600;
-      (function step(t) { var k = Math.min(1, (t - t0) / dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      (function step(t) { if (my !== animId) return; var k = Math.min(1, (t - t0) / dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
         svg.setAttribute('viewBox', from.map(function (f, i) { return (f + (to[i] - f) * e).toFixed(1); }).join(' ')); if (k < 1) requestAnimationFrame(step); })(t0);
     };
     if (opts.hover !== false) hover(api, opts);
@@ -320,6 +321,7 @@
     svg.addEventListener('pointerdown', function (e) { if (e.pointerType === 'touch' || e.pointerType === 'pen') move(e); });
     svg.addEventListener('pointermove', function (e) { if (e.pointerType !== 'touch') move(e); });
     function move(e) {
+      if (api.panning) { if (tip) { tip.remove(); tip = null; } api.highlight([]); return; }
       var p = pt(e); if (!p) return;
       var best = null, bd = 64;
       holes.forEach(function (h) { var q = holeXY(h), d = (q[0] - p.x) * (q[0] - p.x) + (q[1] - p.y) * (q[1] - p.y); if (d < bd) { bd = d; best = h; } });
@@ -412,6 +414,7 @@
     prev.addEventListener('click', function () { go(idx - 1); });
     next.addEventListener('click', function () { go(idx === steps.length - 1 ? 0 : idx + 1); });
     rep.addEventListener('click', function () { var i = idx; (steps[i].add || []).forEach(function (id) { B.remove(id); }); go(i); });
+    if (spec.zoomable) panZoom({ wrap: wrap, head: head, stage: stage, tools: zoom, B: B, VB: VB, refit: function () { if (idx >= 0) go(idx, false, true); } });
     container.appendChild(wrap);
     // start when it scrolls into view (so the first animation is seen)
     var started = false;
@@ -420,4 +423,101 @@
     else start();
     return { board: B, go: go };
   };
+
+  /* ---------- full screen + pan & zoom for a build guide (spec.zoomable) ----------
+   * Mouse: drag to move, scroll (Ctrl+scroll or pinch on the page) to zoom, double-click to zoom in.
+   * Touch (full screen): one finger moves, two fingers pinch. Buttons: − + Fit, and Full screen in the header. */
+  function panZoom(o) {
+    var svg = o.B.svg, B = o.B, VB = o.VB, full = false, holder = null;
+    svg.classList.add('pz');
+    function vb() { return svg.getAttribute('viewBox').split(' ').map(Number); }
+    function pt(m, x, y) { var p = svg.createSVGPoint(); p.x = x; p.y = y; return p.matrixTransform(m); }
+    function keep(v) { // keep the middle of the view over the drawing
+      var cx = Math.max(VB[0], Math.min(VB[0] + VB[2], v[0] + v[2] / 2)), cy = Math.max(VB[1], Math.min(VB[1] + VB[3], v[1] + v[3] / 2));
+      return [cx - v[2] / 2, cy - v[3] / 2, v[2], v[3]];
+    }
+    function limit(f, v) { return Math.max(VB[2] / 12 / v[2], Math.min(VB[2] * 1.5 / v[2], f)); }
+    function zoomAt(f, cx, cy) {
+      var m = svg.getScreenCTM(); if (!m) return; var v = vb(); f = limit(f, v);
+      if (cx == null) { var r = svg.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
+      var p = pt(m.inverse(), cx, cy);
+      B.setView(keep([p.x - (p.x - v[0]) * f, p.y - (p.y - v[1]) * f, v[2] * f, v[3] * f]), false);
+    }
+    // pointers: one = pan, two = pinch
+    var pts = {}, st = null, moved = false;
+    function begin() {
+      var ids = Object.keys(pts), m = svg.getScreenCTM(); if (!m) { st = null; return; }
+      st = { v: vb(), m: m.inverse(), p: ids.map(function (k) { return pts[k].slice(); }) };
+      if (ids.length >= 2) { var a = st.p[0], b = st.p[1]; st.d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; st.c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
+    }
+    svg.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' ? e.button !== 0 : !full) return;
+      pts[e.pointerId] = [e.clientX, e.clientY]; moved = false;
+      try { svg.setPointerCapture(e.pointerId); } catch (x) {}
+      begin();
+    });
+    svg.addEventListener('pointermove', function (e) {
+      if (!(e.pointerId in pts) || !st) return;
+      pts[e.pointerId] = [e.clientX, e.clientY];
+      var ids = Object.keys(pts), v = st.v;
+      if (ids.length === 1) {
+        var s0 = st.p[0];
+        if (!moved && Math.hypot(e.clientX - s0[0], e.clientY - s0[1]) < 4) return;
+        moved = true; B.panning = true;
+        var a = pt(st.m, s0[0], s0[1]), b = pt(st.m, e.clientX, e.clientY);
+        B.setView(keep([v[0] + a.x - b.x, v[1] + a.y - b.y, v[2], v[3]]), false);
+      } else {
+        var p0 = pts[ids[0]], p1 = pts[ids[1]], d = Math.hypot(p0[0] - p1[0], p0[1] - p1[1]) || 1, c = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+        var f = limit(st.d / d, v), P = pt(st.m, st.c[0], st.c[1]), Q = pt(st.m, c[0], c[1]);
+        moved = true; B.panning = true;
+        B.setView(keep([P.x - (Q.x - v[0]) * f, P.y - (Q.y - v[1]) * f, v[2] * f, v[3] * f]), false);
+      }
+    });
+    function up(e) { if (!(e.pointerId in pts)) return; delete pts[e.pointerId]; if (Object.keys(pts).length) begin(); else { st = null; setTimeout(function () { B.panning = false; }, 0); } }
+    svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+    svg.addEventListener('wheel', function (e) {
+      if (!full && !e.ctrlKey) return; // on the page, a plain scroll still scrolls the page
+      e.preventDefault();
+      var dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      zoomAt(Math.exp(Math.max(-60, Math.min(60, dy)) * (e.ctrlKey ? 0.01 : 0.002)), e.clientX, e.clientY);
+    }, { passive: false });
+    svg.addEventListener('dblclick', function (e) { e.preventDefault(); zoomAt(0.5, e.clientX, e.clientY); });
+    // buttons
+    function btn(txt, title, fn, cls) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-ghost ' + (cls || ''); b.textContent = txt; b.title = title; b.setAttribute('aria-label', title); b.addEventListener('click', fn); return b; }
+    var tools = document.createElement('div'); tools.className = 'bg-pz';
+    tools.appendChild(btn('−', 'Zoom out', function () { zoomAt(1.4); }, 'bg-pz-b'));
+    tools.appendChild(btn('+', 'Zoom in', function () { zoomAt(1 / 1.4); }, 'bg-pz-b'));
+    tools.appendChild(btn('Fit', 'Fit this step', function () { o.refit(); }));
+    o.stage.appendChild(tools);
+    var hint = document.createElement('div'); hint.className = 'bg-hint';
+    hint.textContent = (root.matchMedia && root.matchMedia('(pointer: coarse)').matches) ? 'Drag to move · pinch to zoom' : 'Drag to move · scroll to zoom · double-click to zoom in';
+    o.stage.appendChild(hint);
+    var fsb = btn('⛶ Full screen', 'Open the build guide full screen', function () { setFull(!full); }, 'btn-small bg-fs');
+    o.head.appendChild(fsb);
+    function onKey(e) {
+      if (e.key === 'Escape') { setFull(false); }
+      else if (e.key === '+' || e.key === '=') zoomAt(1 / 1.4);
+      else if (e.key === '-' || e.key === '_') zoomAt(1.4);
+    }
+    function setFull(on) {
+      if (on === full) return; full = on;
+      var w = o.wrap;
+      if (on) {
+        holder = document.createElement('div'); holder.style.height = w.offsetHeight + 'px'; holder.className = 'bg-holder';
+        w.parentNode.insertBefore(holder, w); document.body.appendChild(w);
+        w.classList.add('bg-full'); document.documentElement.classList.add('bg-lock');
+        document.addEventListener('keydown', onKey);
+        if (w.requestFullscreen && !document.fullscreenElement) w.requestFullscreen().catch(function () {});
+      } else {
+        w.classList.remove('bg-full'); document.documentElement.classList.remove('bg-lock');
+        document.removeEventListener('keydown', onKey);
+        if (holder && holder.parentNode) { holder.parentNode.insertBefore(w, holder); holder.remove(); } holder = null;
+        if (document.fullscreenElement === w && document.exitFullscreen) document.exitFullscreen().catch(function () {});
+        w.scrollIntoView({ block: 'nearest' });
+      }
+      fsb.textContent = on ? '✕ Close' : '⛶ Full screen'; fsb.title = on ? 'Close full screen (Esc)' : 'Open the build guide full screen';
+      requestAnimationFrame(function () { o.refit(); });
+    }
+    document.addEventListener('fullscreenchange', function () { if (full && document.fullscreenElement !== o.wrap) setFull(false); });
+  }
 })(window);

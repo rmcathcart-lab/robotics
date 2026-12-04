@@ -1,7 +1,7 @@
 /* More parts for RL.Board: every component in the ELEGOO Super Starter Kit.
  * Breadboard parts give hole names (like the LED): rgb, pot, ldr, therm, tilt, buzzer, chip.
  * Modules sit beside the breadboard (at: [x, y], use a wider vb such as RL.Board.WIDE) with their pins on the left edge,
- * so wires can be drawn to 'partId.PIN' (e.g. 'dht.S'): servo, dht, sonar, joystick, ir, relay (a bare relay), stepper, dcmotor, seg1,
+ * so wires can be drawn to 'partId.PIN' (e.g. 'dht.S', 'ir.Y'): servo, dht, sonar, joystick, ir, relay (a bare relay), stepper, dcmotor, seg1,
  * seg4. The LCD plugs into the breadboard (at: 'j3' = its pin 1) and shows its screen beside the board. psu = the
  * power-supply module on the top of the breadboard.
  * Each part exposes setters the Virtual UNO uses (g._setRGB, g._setValue, g._sound, g._setAngle, g._setText …). */
@@ -233,16 +233,38 @@
       g._setStick = function (vx, vy, down) { g._knob.setAttribute('cx', cx + (vx - 512) / 512 * 14); g._knob.setAttribute('cy', cy + (vy - 512) / 512 * 14); g._knob.setAttribute('fill', down ? '#22d3ee' : '#3b4350'); };
     }
   });
+  /* ---------- IR receiver: the kit's black module, drawn from the real board. Header on the left with pins G (ground),
+   * R (+5 V) and Y (signal) from top to bottom; the silver 1838 receiver can on the right, R1 and the little L LED on top. ---------- */
   Bd.part('ir', {
-    pins: function (p) { return modPins(p, ['S', 'V', 'G'], 14); },
+    pins: function (p) { return modPins(p, ['G', 'R', 'Y'], 42); },
     draw: function (g, p, c) {
-      var x = p.at[0], y = p.at[1];
-      pcb(c, g, p, 52, 58, '#16191e');
-      header(c, g, p, ['S', 'V', 'G'], 14, ['S', '+', '−']);
-      c.s('rect', { x: x + 26, y: y + 10, width: 20, height: 26, rx: 3, fill: '#0b0d10' }, g);
-      c.s('circle', { cx: x + 36, cy: y + 22, r: 7, fill: '#2b3038' }, g);
-      g._led = c.s('circle', { cx: x + 36, cy: y + 48, r: 3, fill: '#5b1d1d' }, g);
-      var t = null; g._blink = function () { g._led.setAttribute('fill', '#ff4d4d'); clearTimeout(t); t = setTimeout(function () { g._led.setAttribute('fill', '#5b1d1d'); }, 150); };
+      var x = p.at[0], y = p.at[1], W = 108, H = 98, SILK = '#e8edf2';
+      c.s('rect', { x: x, y: y, width: W, height: H, rx: 3, fill: '#121417', stroke: '#3a3f47', 'stroke-width': 1.2 }, g);
+      // mounting holes
+      [[x + 93, y + 17], [x + 93, y + 80]].forEach(function (q) { c.s('circle', { cx: q[0], cy: q[1], r: 5.5, fill: '#0b0d10', stroke: '#b9a36a', 'stroke-width': 1.6 }, g); });
+      // R1 (102) and the L LED along the top
+      lbl(c.txt, g, x + 12, y + 18, 'R1', { 'font-size': 7, fill: SILK, transform: 'rotate(-90 ' + (x + 15) + ' ' + (y + 15) + ')' });
+      c.s('rect', { x: x + 25, y: y + 7, width: 24, height: 14, rx: 1, fill: 'none', stroke: SILK, 'stroke-width': 0.9 }, g);
+      c.s('rect', { x: x + 29, y: y + 10, width: 16, height: 8, rx: 1, fill: '#1b1d20' }, g);
+      lbl(c.txt, g, x + 37, y + 16.5, '102', { 'font-size': 5, 'text-anchor': 'middle' });
+      c.s('rect', { x: x + 55, y: y + 7, width: 20, height: 14, rx: 1, fill: 'none', stroke: SILK, 'stroke-width': 0.9 }, g);
+      g._led = c.s('rect', { x: x + 59, y: y + 10, width: 12, height: 8, rx: 1, fill: '#3a2326' }, g);
+      lbl(c.txt, g, x + 80, y + 18, 'L', { 'font-size': 8, fill: SILK });
+      // header: pins stick out to the left; G R Y printed beside them
+      var names = ['G', 'R', 'Y'];
+      c.s('rect', { x: x + 2, y: y + 33, width: 12, height: 50, rx: 1.5, fill: '#0a0a0a', stroke: '#2c2f34' }, g);
+      names.forEach(function (n, i) {
+        var py = y + 42 + i * P;
+        c.s('rect', { x: x - 12, y: py - 1.8, width: 20, height: 3.6, rx: 1, fill: '#cfd5db' }, g);
+        lbl(c.txt, g, x + 24, py + 4, n, { 'font-size': 11, 'font-weight': 700, fill: SILK, 'text-anchor': 'middle' });
+        c.s('circle', { cx: x + 42, cy: py, r: 4.2, fill: '#0b0d10', stroke: '#c9ced4', 'stroke-width': 2 }, g);
+      });
+      c.s('rect', { x: x + 34, y: y + 33, width: 16, height: 50, rx: 1, fill: 'none', stroke: SILK, 'stroke-width': 0.9 }, g);
+      // the receiver: a silver shield can marked 1838, with its small window
+      c.s('rect', { x: x + 56, y: y + 30, width: 24, height: 62, rx: 3, fill: '#c4cad1', stroke: '#e6ebf0', 'stroke-width': 1.4 }, g);
+      c.s('rect', { x: x + 60, y: y + 34, width: 16, height: 9, rx: 1, fill: '#8d959e' }, g);
+      lbl(c.txt, g, x + 68, y + 66, '1838', { 'font-size': 8.5, fill: '#4b535d', 'text-anchor': 'middle', 'dominant-baseline': 'middle', transform: 'rotate(-90 ' + (x + 68) + ' ' + (y + 66) + ')' });
+      var t = null; g._blink = function () { g._led.setAttribute('fill', '#ff4d4d'); clearTimeout(t); t = setTimeout(function () { g._led.setAttribute('fill', '#3a2326'); }, 150); };
     }
   });
   /* ---------- relay: a bare SRD-05VDC-SL-C (the blue box, no module board), seen from above with its 5 pins brought out
