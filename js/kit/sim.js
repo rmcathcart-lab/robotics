@@ -309,7 +309,14 @@
     DHT.prototype.begin = function () { if (!opts.dht) warn('dht', 'There’s no DHT11 sensor in this circuit.'); };
     DHT.prototype.readTemperature = function (f) { var t = opts.dht ? Number(opts.dht.temp) : NaN; return (f ? t * 9 / 5 + 32 : t) + 1e-9; };
     DHT.prototype.readHumidity = function () { return opts.dht ? Number(opts.dht.hum) + 1e-9 : NaN; };
-    function Stepper(steps) { this.steps = Number(steps) || 2048; this.rpm = 10; }
+    // like the real library, the constructor makes its four pins outputs; writing them by hand (e.g. LOW to switch the coils off) shows on the driver's LEDs
+    var stepPins = [], coilBits = [0, 0, 0, 0];
+    function Stepper(steps, a, b, c, d) {
+      this.steps = Number(steps) || 2048; this.rpm = 10;
+      var ps = [a, b, c, d].map(pinNo).filter(function (x) { return isFinite(x); });
+      ps.forEach(function (x) { mode[x] = 'OUT'; });
+      if (ps.length === 4) stepPins = ps.slice().sort(function (x, y) { return x - y; });
+    }
     Stepper.prototype.setSpeed = function (r) { this.rpm = Math.max(0.1, Number(r) || 1); if (this.rpm > 17 && this.steps >= 2000) warn('rpm', 'The 28BYJ-48 stepper can’t go faster than about 15 RPM — at ' + this.rpm + ' RPM a real one would just buzz.'); };
     Stepper.prototype.step = function (n) {
       var self = this, total = Math.abs(n | 0), dir = n < 0 ? -1 : 1, msPer = 60000 / (self.rpm * self.steps), g = part(opts.stepper), done = 0, phase = 0;
@@ -319,7 +326,7 @@
         (function tick() {
           if (stopped) return rej(STOP);
           var target = Math.min(total, Math.floor((performance.now() - start) / msPer)), d = target - done;
-          if (d > 0) { done = target; state.stepper += d * dir; if (g) { g._step && g._step(d * dir, self.steps); phase = (phase + d * dir + 400) % 4; g._coils && g._coils(PAT[phase]); } }
+          if (d > 0) { done = target; state.stepper += d * dir; if (g) { g._step && g._step(d * dir, self.steps); phase = (phase + d * dir + 400) % 4; coilBits = PAT[phase].slice(); g._coils && g._coils(coilBits); } }
           if (done >= total) { dev('stepper', state.stepper); lastYield = performance.now(); res(); } else setTimeout(tick, 16);
         })();
       });
@@ -353,6 +360,7 @@
       pinMode: function (p, m) { p = pinNo(p); if (m === 'OUTPUT') mode[p] = 'OUT'; else if (m === 'INPUT_PULLUP') mode[p] = 'PU'; else if (m === 'INPUT') mode[p] = 'IN'; else warn('mode' + p, 'pinMode needs OUTPUT, INPUT or INPUT_PULLUP (in capitals).'); update(p); },
       digitalWrite: function (p, v) {
         p = pinNo(p); v = v ? 1 : 0;
+        var si = stepPins.indexOf(p); if (si >= 0 && opts.stepper) { coilBits[si] = v; var sg = part(opts.stepper); if (sg && sg._coils) sg._coils(coilBits); }
         if (mode[p] === 'IN' || mode[p] === 'PU') { if ((opts.buttons || {})[p] || (opts.sonar && p === opts.sonar.echo)) { mode[p] = v ? 'PU' : 'IN'; return; } } // HIGH on an input = turn on the pull-up
         if (mode[p] !== 'OUT' && ((opts.leds || {})[p] || p === 13)) warn('dw' + p, 'Pin ' + p + ' isn’t set as an OUTPUT, so the LED will barely glow. Add pinMode(' + p + ', OUTPUT); to setup().');
         if (mode[p] !== 'OUT' && !(opts.leds || {})[p] && p !== 13 && mode[p] == null) warn('dwm' + p, 'Pin ' + p + ' has no pinMode — add pinMode(' + p + ', OUTPUT); in setup().');

@@ -97,10 +97,20 @@
     'void loop() {',
     '  Serial.println("Clockwise 90 degrees");',
     '  motor.step(512);         // 2048 / 4 = 512 steps',
+    '  motorOff();              // coils off while it waits (saves the battery)',
     '  delay(1000);',
     '  Serial.println("Back 90 degrees");',
     '  motor.step(-512);        // negative = the other way',
+    '  motorOff();',
     '  delay(1000);',
+    '}',
+    '',
+    '// switch all four coils off: the motor stops using power while it sits still',
+    'void motorOff() {',
+    '  digitalWrite(8, LOW);',
+    '  digitalWrite(9, LOW);',
+    '  digitalWrite(10, LOW);',
+    '  digitalWrite(11, LOW);',
     '}'].join('\n');
   var REMOTE45 = [
     '/*',
@@ -138,7 +148,16 @@
     '        Serial.println(code, HEX);',
     '        break;',
     '    }',
+    '    motorOff();                      // coils off until the next press',
     '  }',
+    '}',
+    '',
+    '// switch all four coils off: the motor stops using power while it sits still',
+    'void motorOff() {',
+    '  digitalWrite(8, LOW);',
+    '  digitalWrite(9, LOW);',
+    '  digitalWrite(10, LOW);',
+    '  digitalWrite(11, LOW);',
     '}'].join('\n');
   var REMOTE45_HINT = [
     '      case 0x44:                     // the |<< button: anticlockwise',
@@ -198,6 +217,7 @@
     '// turn by some steps (+ = clockwise) and keep track of where we are',
     'void turnBy(long steps) {',
     '  motor.step(steps);',
+    '  motorOff();                                                // coils off while it waits',
     '  position = position + steps;',
     '  position = position % STEPS_PER_REV;                     // a full turn is back to the start...',
     '  if (position < 0) position = position + STEPS_PER_REV;   // ...and keep it 0 to 2047',
@@ -218,6 +238,14 @@
     '  Serial.print("Position: ");',
     '  Serial.print(degrees);',
     '  Serial.println(" degrees");',
+    '}',
+    '',
+    '// switch all four coils off: the motor stops using power while it sits still',
+    'void motorOff() {',
+    '  digitalWrite(8, LOW);',
+    '  digitalWrite(9, LOW);',
+    '  digitalWrite(10, LOW);',
+    '  digitalWrite(11, LOW);',
     '}'].join('\n');
 
   /* ================= art helpers ================= */
@@ -589,7 +617,9 @@
       { lines: [4, 5], title: 'Make a stepper object', html: '<p>Tell the library how many steps make a full turn (2048) and which pins drive IN1, IN3, IN2, IN4 — the swapped order from the explainer.</p>' },
       { lines: [8, 8], title: 'setSpeed()', html: '<p>Sets the speed in RPM (revolutions per minute). The 28BYJ-48 is slow and strong: above about 15 RPM it can’t keep up and just buzzes.</p>' },
       { lines: [14, 14], title: 'step()', html: '<p><code>motor.step(512)</code> sends 512 steps and <b>waits until they’re done</b> before the next line runs. At 10 RPM, 512 steps take 1.5 seconds.</p>' },
-      { lines: [17, 17], title: 'Negative = backwards', html: '<p>A negative number runs the coil sequence in reverse.</p>' }
+      { lines: [15, 15], title: 'Coils off', html: '<p>When <code>step()</code> finishes, the library leaves two coils switched on to hold the shaft still. That’s about 200 mA flowing the whole time the motor waits, which drains a 9 V battery in minutes and makes the power module overheat and cut out. <code>motorOff()</code> (at the bottom) switches them off. A turntable stays put without holding.</p>' },
+      { lines: [18, 19], title: 'Negative = backwards', html: '<p>A negative number runs the coil sequence in reverse. Then the coils go off again.</p>' },
+      { lines: [ln(STEPTEST, 'void motorOff'), ln(STEPTEST, 'void motorOff') + 5], title: 'motorOff()', html: '<p>Your own function: four <code>digitalWrite(…, LOW)</code>s, one for each driver input. The Stepper library already made pins 8–11 outputs, so no <code>pinMode</code> is needed. Watch the driver’s four LEDs go dark after each move.</p>' }
     ], { name: 'stepper_test' });
     RL.Sim.create(b, { title: 'Stepper test', code: STEPTEST, name: 'stepper_test', key: 'sim-step', ctx: ctx, board: { parts: ALL, show: IDS_MOTOR, view: SIM_VIEW, vb: VB7 }, stepper: 'st', checkAfter: 4600,
       check: function (log) {
@@ -600,7 +630,7 @@
         ctx.check('sim-step-pass', r.pass ? 1 : 0); return r;
       } });
     UI.html(b, '<h2>Upload it for real</h2><p>Power the module, upload, and watch the shaft (stick a bit of tape on it like a flag so you can see it turn) and the four red LEDs on the driver.</p>');
-    UI.html(b, '<div class="tests"><div class="trow"><div><b>LEDs light but the shaft only buzzes</b><br><span class="small muted">The pin order in the Stepper line must be 8, 10, 9, 11. Also check the speed is 15 RPM or less.</span></div></div><div class="trow"><div><b>No LEDs, no movement</b><br><span class="small muted">Is the power module switched on, with both jumper caps at the 5V end? Are driver + and − on the rails? Is the battery fresh?</span></div></div><div class="trow"><div><b>Twitches randomly</b><br><span class="small muted">Check the common ground: the black wire from UNO GND to the − rail.</span></div></div></div>');
+    UI.html(b, '<div class="tests"><div class="trow"><div><b>LEDs light but the shaft only buzzes</b><br><span class="small muted">The pin order in the Stepper line must be 8, 10, 9, 11. Also check the speed is 15 RPM or less.</span></div></div><div class="trow"><div><b>No LEDs, no movement</b><br><span class="small muted">Is the power module switched on, with both jumper caps at the 5V end? Are driver + and − on the rails? Is the battery fresh?</span></div></div><div class="trow"><div><b>Works, then dies after a minute or two</b><br><span class="small muted">The coils are being left on: make sure <code>motorOff()</code> runs after every <code>motor.step()</code> (the driver’s four LEDs should go dark when it stops). Feel the small black chip on the power module: if it’s hot, it overheated. Let it cool. Try a fresh <b>alkaline</b> 9 V battery, or a 9 V wall adapter in the module’s round barrel jack.</span></div></div><div class="trow"><div><b>Twitches randomly</b><br><span class="small muted">Check the common ground: the black wire from UNO GND to the − rail.</span></div></div></div>');
   } });
 
   /* ---------- 07 remote → 45° ---------- */
@@ -613,7 +643,8 @@
       { lines: [ln(REMOTE45, 'switch (code)'), ln(REMOTE45, 'switch (code)')], title: 'switch on the code', html: '<p><code>switch (code)</code> jumps to the <code>case</code> whose number matches.</p>' },
       { lines: [ln(REMOTE45, 'case 0x43'), ln(REMOTE45, 'case 0x43') + 3], title: 'One case', html: '<p>For ▶▶| (0x43): print a message and step 256. <code>break;</code> means “done, leave the switch.” Without it, the code would carry on into the next case.</p>' },
       { lines: [ln(REMOTE45, 'YOUR TURN'), ln(REMOTE45, 'YOUR TURN')], title: 'Your turn', html: '<p>Add a case for |◀◀ (0x44) that turns 45° the other way. Copy the pattern of the ▶▶| case.</p>' },
-      { lines: [ln(REMOTE45, 'default:'), ln(REMOTE45, 'default:') + 3], title: 'default', html: '<p>Runs when no case matches: any other button. Printing its code is useful for finding codes later.</p>' }
+      { lines: [ln(REMOTE45, 'default:'), ln(REMOTE45, 'default:') + 3], title: 'default', html: '<p>Runs when no case matches: any other button. Printing its code is useful for finding codes later.</p>' },
+      { lines: [ln(REMOTE45, 'motorOff();'), ln(REMOTE45, 'motorOff();')], title: 'Coils off after every press', html: '<p>After the switch, whatever button was pressed, <code>motorOff()</code> switches the coils off so the motor stops drawing current while it waits for the next press. Your 0x44 case gets this for free.</p>' }
     ], { name: 'turn_45', download: false });
     RL.Sim.create(b, { title: '45° per press', code: REMOTE45, name: 'turn_45', key: 'sim-45', ctx: ctx, board: { parts: ALL, show: IDS_MOTOR, view: SIM_VIEW, vb: VB7 }, ir: { pin: 2, part: 'ir' }, stepper: 'st', runHint: 'press ▶▶| and |◀◀ on the remote.', checkAfter: 700,
       check: function (log, sim) {
@@ -664,7 +695,7 @@
       { lines: [ln(FINAL, 'long position'), ln(FINAL, 'long position')], title: 'The position variable', html: '<p>Steps from home, kept between 0 and 2047. It’s a <code>long</code> because the maths below multiplies it by 360, and an <code>int</code> on the UNO tops out at 32 767.</p>' },
       { lines: [ln(FINAL, 'switch (code)'), ln(FINAL, 'case 0x42')], title: 'Every button gets a case', html: '<p>Short cases fit on one line. Turning buttons call <code>turnBy()</code>; number keys call <code>goToAngle()</code>. Moving the work into functions keeps the switch easy to read.</p>' },
       { lines: [ln(FINAL, 'case 0x0D'), ln(FINAL, 'case 0x0D') + 3], title: 'Set home', html: '<p>If the turntable slips, or you turn it by hand, the variable is wrong. Line it up with the home mark by eye (▲/▼ nudge it), press ST/REPT, and that spot becomes 0 again.</p>' },
-      { lines: [ln(FINAL, 'void turnBy'), ln(FINAL, 'void turnBy') + 7], title: 'turnBy(): move and count', html: '<p>Step the motor, then add the steps to <code>position</code>. The <code>%</code> (remainder) keeps it within one turn: after a full 2048-step turn you’re back where you started. If it goes negative, adding 2048 brings it back into 0–2047.</p>' },
+      { lines: [ln(FINAL, 'void turnBy'), ln(FINAL, 'void turnBy') + 8], title: 'turnBy(): move and count', html: '<p>Step the motor and switch its coils off (<code>motorOff()</code>, at the very bottom), then add the steps to <code>position</code>. The <code>%</code> (remainder) keeps it within one turn: after a full 2048-step turn you’re back where you started. If it goes negative, adding 2048 brings it back into 0–2047.</p>' },
       { lines: [ln(FINAL, 'void goToAngle'), ln(FINAL, 'void goToAngle') + 2], title: 'goToAngle(): degrees → steps', html: '<p>Convert the angle into a target step, then work out the change needed from where we are now. The brackets around <code>angle * STEPS_PER_REV</code> make sure the multiplication happens <i>before</i> the division (whole-number division would throw away the fraction).</p>' },
       { lines: [ln(FINAL, 'if (change > STEPS_PER_REV'), ln(FINAL, 'turnBy(change);')], title: 'The short way round', html: '<p>If the change is more than half a turn (1024 steps), going the other way is shorter: subtract a full turn. 270° clockwise becomes 90° anticlockwise.</p>' },
       { lines: [ln(FINAL, 'void report'), ln(FINAL, 'void report') + 5], title: 'Report the angle', html: '<p>Convert steps back into degrees for the Serial Monitor, so you can see what the turntable thinks.</p>' }
@@ -699,7 +730,7 @@
         });
       } });
     UI.html(b, '<h2>Upload to your board</h2><p>Mark a <b>home arrow</b> on your motor or base with tape, line up the shaft flag with it, then press reset (or ST/REPT) so position 0 really is home. Try every button.</p>');
-    UI.html(b, '<div class="tests"><div class="trow"><div><b>It turns twice, or keeps going while you hold a key</b><br><span class="small muted">The remote sends repeat signals while a key is held. Tap keys quickly.</span></div></div><div class="trow"><div><b>Presses during a turn get lost</b><br><span class="small muted">The UNO is busy inside motor.step(); it catches one press, which runs when the turn ends. Wait for each move to finish.</span></div></div><div class="trow"><div><b>Home slowly drifts</b><br><span class="small muted">The motor skipped steps: the platter is too heavy or rubbing. Lighten it, centre the load, or slow down with setSpeed(8).</span></div></div></div>');
+    UI.html(b, '<div class="tests"><div class="trow"><div><b>Works, then dies after a minute or two</b><br><span class="small muted">Check that <code>turnBy()</code> still calls <code>motorOff()</code> right after <code>motor.step()</code>. Without it, the coils draw about 200 mA nonstop, which flattens a 9 V battery and makes the power module overheat and cut out.</span></div></div><div class="trow"><div><b>It turns twice, or keeps going while you hold a key</b><br><span class="small muted">The remote sends repeat signals while a key is held. Tap keys quickly.</span></div></div><div class="trow"><div><b>Presses during a turn get lost</b><br><span class="small muted">The UNO is busy inside motor.step(); it catches one press, which runs when the turn ends. Wait for each move to finish.</span></div></div><div class="trow"><div><b>Home slowly drifts</b><br><span class="small muted">The motor skipped steps: the platter is too heavy or rubbing. Lighten it, centre the load, or slow down with setSpeed(8).</span></div></div></div>');
   } });
   function positionExplainer(b) {
     UI.explainer(b, { label: 'Explainer', title: 'Keeping track of position', w: 820, h: 340,
@@ -804,7 +835,7 @@
       { tag: 'Code', title: 'Speed control', html: 'Use VOL+ (0x46) and VOL− (0x15) to change the speed between 2 and 15 RPM, and print the speed in the Serial Monitor.', hint: 'Keep <code>int rpm = 10;</code>. On VOL+: <code>rpm = rpm + 1;</code>, then <code>rpm = constrain(rpm, 2, 15);</code> and <code>motor.setSpeed(rpm);</code>.' },
       { tag: 'Code', title: 'Remember where it was', html: 'Right now position resets to 0 whenever the UNO restarts. Save it so the turntable remembers its angle after being switched off.', hint: 'The UNO has a small permanent memory called EEPROM: <code>#include &lt;EEPROM.h&gt;</code>, then <code>EEPROM.put(0, position);</code> after each move and <code>EEPROM.get(0, position);</code> in setup(). (The Virtual UNO keeps its EEPROM until you reload the page, so you can test it with Stop and Upload &amp; run.)' },
       { tag: 'Build + code', cls: 'c', title: 'Photo turntable timelapse', html: 'Make ▶|| take a set of 8 photos all the way round: turn 45°, pause 3 seconds for a photo (or a phone timelapse), repeat 8 times.', hint: 'A for loop: <code>for (int i = 0; i &lt; 8; i++) { turnBy(STEPS_45); delay(3000); }</code>. Set your phone to timelapse or burst mode, and stitch the photos into a GIF.' },
-      { tag: 'Code', title: 'Cool the motor', html: 'The coils stay powered while the motor sits still, so it gets warm. Switch all four pins off after each move.', hint: 'After <code>motor.step()</code>, use <code>digitalWrite(8, LOW);</code> for pins 8, 9, 10 and 11. The motor holds less firmly, but the turntable doesn’t need much holding.' }
+      { tag: 'Code', title: 'Auto-home', html: 'If nobody presses a button for 20 seconds, make the turntable go back home by itself.', hint: 'Keep <code>unsigned long lastPress = 0;</code> and set it to <code>millis()</code> whenever a button arrives. In loop(), if <code>position</code> isn’t 0 and <code>millis() - lastPress</code> is more than 20000, call <code>goToAngle(0)</code>.' }
     ], { solutions: 'm07', base: FINAL });
     UI.note(b, ctx, { id: 'n-improve', label: 'Which challenge did you try? What happened, and what did you change to make it work?', placeholder: 'I tried…' });
   } });

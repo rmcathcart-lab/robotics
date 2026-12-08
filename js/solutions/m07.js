@@ -49,6 +49,7 @@ long position = 0;     // where the turntable is, in steps from home (0 to 2047)
   var TURN = `// turn by some steps (+ = clockwise) and keep track of where we are
 void turnBy(long steps) {
   motor.step(steps);
+  motorOff();                                                // coils off while it waits
   position = position + steps;
   position = position % STEPS_PER_REV;                     // a full turn is back to the start...
   if (position < 0) position = position + STEPS_PER_REV;   // ...and keep it 0 to 2047
@@ -67,6 +68,14 @@ void goToAngle(long angle) {
   Serial.print("Position: ");
   Serial.print(degrees);
   Serial.println(" degrees");
+}
+
+// switch all four coils off: the motor stops using power while it sits still
+void motorOff() {
+  digitalWrite(8, LOW);
+  digitalWrite(9, LOW);
+  digitalWrite(10, LOW);
+  digitalWrite(11, LOW);
 }`;
   function sketch(head, parts) { return '\n/*\n' + head + '\n*/\n' + parts.join('\n\n'); }
 
@@ -81,7 +90,10 @@ void goToAngle(long angle) {
       loopFn(`      case 0x47:                                // NEW: FUNC/STOP turns the display spin on or off
         spinning = !spinning;
         Serial.println(spinning ? "Display spin ON" : "Display spin OFF");
-        if (!spinning) report();
+        if (!spinning) {
+          motorOff();                           // stopped: coils off
+          report();
+        }
         break;`, null, `
   // NEW: if display mode is on, turn a tiny bit, then go back round loop() to check the remote again
   if (spinning) {
@@ -141,6 +153,7 @@ void changeSpeed(int amount) {
       `// turn by some steps (+ = clockwise) and keep track of where we are
 void turnBy(long steps) {
   motor.step(steps);
+  motorOff();                                                // coils off while it waits
   position = position + steps;
   position = position % STEPS_PER_REV;                     // a full turn is back to the start...
   if (position < 0) position = position + STEPS_PER_REV;   // ...and keep it 0 to 2047
@@ -181,27 +194,21 @@ void photoSet() {
   Serial.println("Photo set: done");
 }`, TURN, GOTO, REPORT]) },
 
-    'Cool the motor': { name: 'turntable_cool',
-      note: '<p><b>The idea:</b> after <code>motor.step()</code> finishes, the Stepper library leaves some of the four coils switched on, so the motor holds its position firmly — and keeps using power and getting warm. Writing LOW to all four driver pins (8, 9, 10, 11) switches the coils off.</p><p>A for loop does all four at once, using an array of the pin numbers. The motor holds less firmly afterwards, but a turntable doesn’t need much holding: its gearbox stops it slipping.</p>',
-      code: sketch(`  Mission 07 extension: Cool the motor
-  After every move, all four coils are switched off,
-  so the motor doesn't sit there getting warm.`, [TOP,
-      `const int COIL_PINS[4] = {8, 9, 10, 11};   // NEW: the ULN2003 driver's IN1 to IN4`, SETUP, loopFn(),
-      `// turn by some steps (+ = clockwise) and keep track of where we are
-void turnBy(long steps) {
-  motor.step(steps);
-  releaseMotor();             // NEW: switch the coils off after every move
-  position = position + steps;
-  position = position % STEPS_PER_REV;                     // a full turn is back to the start...
-  if (position < 0) position = position + STEPS_PER_REV;   // ...and keep it 0 to 2047
-  report();
-}
-
-// NEW: switches off all four coils (the motor stops using power and cools down)
-void releaseMotor() {
-  for (int i = 0; i < 4; i++) {
-    digitalWrite(COIL_PINS[i], LOW);
-  }
-}`, GOTO, REPORT]) }
+    'Auto-home': { name: 'turntable_auto_home',
+      note: '<p><b>The idea:</b> <code>millis()</code> is the number of milliseconds since the UNO started, like a stopwatch that never stops. Every time a button arrives, we save the time in <code>lastPress</code>. Then, every time round loop(), <code>millis() - lastPress</code> is how long it’s been since the last press.</p><p>If that’s more than 20 000 ms (20 seconds) and the turntable isn’t already home, it calls <code>goToAngle(0)</code>. That sets <code>position</code> to 0, so the check is false from then on, and it only goes home once.</p><p>It’s an <code>unsigned long</code> because <code>millis()</code> gets far too big for an <code>int</code> (which tops out at 32 767, about 33 seconds).</p>',
+      code: sketch(`  Mission 07 extension: Auto-home
+  If nobody presses a button for 20 seconds,
+  the turntable goes back home on its own.`, [TOP,
+      `unsigned long lastPress = 0;                  // NEW: when the last button arrived (ms since start)
+const unsigned long AUTO_HOME_MS = 20000;     // NEW: 20 seconds`, SETUP,
+      loopFn(null, null, `
+  // NEW: no presses for 20 seconds, and not home yet? Go home.
+  if (position != 0 && millis() - lastPress > AUTO_HOME_MS) {
+    Serial.println("No presses for 20 seconds: going home");
+    goToAngle(0);
+  }`).replace(`    IrReceiver.resume();
+`, `    IrReceiver.resume();
+    lastPress = millis();                       // NEW: remember when this press happened
+`), TURN, GOTO, REPORT]) }
   };
 })(window);
